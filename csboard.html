@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>CS2 战术沙盘 - 多人同步版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { background: #1e1e1e; color: white; margin: 0; padding: 0; }
+        #canvas { border: 2px solid #444; background: #000; }
+        .tool-btn { @apply px-3 py-2 bg-gray-700 hover:bg-blue-600 rounded m-1 transition-colors; }
+        .panel { @apply bg-gray-800 p-3 rounded shadow; }
+    </style>
+</head>
+<body class="p-4">
+<div class="max-w-7xl mx-auto">
+    <h1 class="text-2xl font-bold mb-3 text-blue-400">CS2 战术沙盘（多人实时同步）</h1>
+
+    <!-- 房间控制 -->
+    <div class="panel flex gap-3 mb-3">
+        <input id="roomId" placeholder="输入房间号" class="px-3 py-2 bg-gray-700 rounded w-32">
+        <button onclick="createRoom()" class="tool-btn">创建房间</button>
+        <button onclick="joinRoom()" class="tool-btn">加入房间</button>
+        <span id="status" class="ml-3 text-yellow-400">未连接</span>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="panel flex flex-wrap gap-2 mb-3">
+        <button onclick="setDrawMode('arrow')" class="tool-btn">箭头</button>
+        <button onclick="setDrawMode('pen')" class="tool-btn">画笔</button>
+        <button onclick="addCT()" class="tool-btn">添加 CT</button>
+        <button onclick="addT()" class="tool-btn">添加 T</button>
+        <button onclick="addSmoke()" class="tool-btn">烟雾弹</button>
+        <button onclick="addFlash()" class="tool-btn">闪光弹</button>
+        <button onclick="clearCanvas()" class="tool-btn bg-red-600">清空画布</button>
+    </div>
+
+    <!-- 画布 -->
+    <div class="relative">
+        <canvas id="canvas" width="1600" height="900"></canvas>
+    </div>
+</div>
+
+<script>
+// ==================== 初始化画布 ====================
+const canvas = new fabric.Canvas('canvas', {
+    isDrawingMode: false
+});
+
+// 加载 Dust2 地图（1:1 俯视图）
+fabric.Image.fromURL('https://i.imgur.com/QSxyQQt.png', (img) => {
+    img.scaleToWidth(1600);
+    canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));
+});
+
+// ==================== 全局变量 ====================
+let drawMode = '';
+let socket;
+let currentRoom = '';
+const statusEl = document.getElementById('status');
+
+// ==================== 工具栏功能 ====================
+function setDrawMode(mode) {
+    drawMode = mode;
+    canvas.isDrawingMode = mode === 'pen';
+    if (mode === 'pen') {
+        canvas.freeDrawingBrush.width = 3;
+        canvas.freeDrawingBrush.color = '#00ffff';
+    }
+}
+
+// 添加 CT
+function addCT() {
+    const ct = new fabric.Circle({
+        left: 200, top: 200, radius: 12,
+        fill: '#00aaff', stroke: '#fff', strokeWidth: 2
+    });
+    canvas.add(ct);
+    syncObject(ct, 'add');
+}
+
+// 添加 T
+function addT() {
+    const t = new fabric.Circle({
+        left: 1200, top: 600, radius: 12,
+        fill: '#ff5555', stroke: '#fff', strokeWidth: 2
+    });
+    canvas.add(t);
+    syncObject(t, 'add');
+}
+
+// 添加烟雾
+function addSmoke() {
+    const smoke = new fabric.Circle({
+        left: 500, top: 400, radius: 30,
+        fill: 'rgba(120,120,120,0.7)'
+    });
+    canvas.add(smoke);
+    syncObject(smoke, 'add');
+}
+
+// 添加闪光
+function addFlash() {
+    const flash = new fabric.Circle({
+        left: 550, top: 450, radius: 20,
+        fill: 'rgba(255,255,0,0.8)'
+    });
+    canvas.add(flash);
+    syncObject(flash, 'add');
+}
+
+// 清空画布
+function clearCanvas() {
+    canvas.getObjects().forEach(o => canvas.remove(o));
+    socket.emit('clear', currentRoom);
+}
+
+// 画箭头
+canvas.on('mouse:up', function (e) {
+    if (drawMode !== 'arrow') return;
+    const pointer = canvas.getPointer(e.e);
+    const arrow = new fabric.Line(
+        [pointer.x - 50, pointer.y - 30, pointer.x, pointer.y],
+        { stroke: '#ff0', strokeWidth: 4, selectable: true }
+    );
+    canvas.add(arrow);
+    syncObject(arrow, 'add');
+});
+
+// ==================== 多人同步核心 ====================
+function connectSocket() {
+    socket = io();
+    socket.on('connect', () => {
+        statusEl.textContent = "已连接服务器";
+        statusEl.className = "ml-3 text-green-400";
+    });
+
+    socket.on('sync', (data) => {
+        if (data.room !== currentRoom) return;
+        if (data.type === 'add') {
+            fabric.util.enlivenObjects([data.object], (objs) => {
+                objs.forEach(o => canvas.add(o));
+                canvas.renderAll();
+            });
+        } else if (data.type === 'clear') {
+            canvas.getObjects().forEach(o => canvas.remove(o));
+        }
+    });
+}
+
+function syncObject(obj, type) {
+    if (!socket || !currentRoom) return;
+    socket.emit('sync', {
+        room: currentRoom,
+        type: type,
+        object: obj.toObject()
+    });
+}
+
+function createRoom() {
+    currentRoom = document.getElementById('roomId').value || 'room1';
+    socket.emit('create', currentRoom);
+    statusEl.textContent = `房间：${currentRoom}（已创建）`;
+}
+
+function joinRoom() {
+    currentRoom = document.getElementById('roomId').value || 'room1';
+    socket.emit('join', currentRoom);
+    statusEl.textContent = `已加入房间：${currentRoom}`;
+}
+
+// 启动连接
+connectSocket();
+</script>
+</body>
+</html>

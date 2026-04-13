@@ -1,0 +1,36 @@
+{
+  "name": "csboard-tactical-sandbox",
+  "version": "1.0.0",
+  "description": "CS2/CSGO 战术沙盘协同软件 - 专业战术布置与实时协同分析工具",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "nodemon server/index.js",
+    "client": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dev:all": "concurrently \"npm run dev\" \"npm run client\""
+  },
+  "keywords": [
+    "cs2",
+    "csgo",
+    "tactical",
+    "sandbox",
+    "multiplayer",
+    "realtime"
+  ],
+  "author": "csBoard Team",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "cors": "^2.8.5",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2",
+    "concurrently": "^8.2.2",
+    "vite": "^5.0.0"
+  }
+}

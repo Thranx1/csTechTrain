@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CS2 战术沙盘协同系统</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231e293b'/%3E%3Ctext x='32' y='44' font-family='Arial Black, Arial, sans-serif' font-size='28' font-weight='bold' fill='%233b82f6' text-anchor='middle'%3EBRO%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="header">
+      <div class="header-left">
+        <button class="mobile-menu-btn" id="mobileMenuBtn">
+          <i class="fas fa-bars"></i>
+        </button>
+        <div class="logo">
+          <i class="fas fa-crosshairs"></i>
+          <span class="logo-text">CS2 Tactical Board</span>
+        </div>
+        <span class="version-badge">v1.0.0</span>
+      </div>
+      
+      <div class="header-center">
+        <nav class="mode-nav">
+          <button class="mode-btn active" id="tacticModeBtn">
+            <i class="fas fa-chess-board"></i>
+            <span>战术模式</span>
+          </button>
+          <button class="mode-btn" id="trainingModeBtn">
+            <i class="fas fa-bullseye"></i>
+            <span>定位训练</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <div class="room-status" id="roomInfo">
+          <i class="fas fa-users"></i>
+          <span class="room-id" id="roomIdDisplay">未加入房间</span>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-primary" id="createRoomBtn">
+            <i class="fas fa-plus"></i>
+            <span>创建房间</span>
+          </button>
+          <button class="btn btn-outline" id="joinRoomBtn">
+            <i class="fas fa-sign-in-alt"></i>
+            <span>加入房间</span>
+          </button>
+          <button class="btn btn-danger" id="leaveRoomBtn" style="display: none;">
+            <i class="fas fa-sign-out-alt"></i>
+            <span>离开</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="main-content">
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-map"></i>
+            <span>地图选择</span>
+          </h4>
+          <select class="custom-select" id="mapSelect">
+            <option value="dust2">🗺️ Dust II</option>
+            <option value="mirage">🏜️ Mirage</option>
+            <option value="inferno">🔥 Inferno</option>
+            <option value="nuke">☢️ Nuke</option>
+            <option value="ancient">🏛️ Ancient</option>
+            <option value="anubis">🐪 Anubis</option>
+          </select>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-tools"></i>
+            <span>绘图工具</span>
+          </h4>
+          <div class="tool-grid">
+            <button class="tool-btn active" data-tool="cursor" title="选择/移动">
+              <i class="fas fa-mouse-pointer"></i>
+              <span>选择</span>
+            </button>
+            <button class="tool-btn" data-tool="pen" title="画笔">
+              <i class="fas fa-pen"></i>
+              <span>画笔</span>
+            </button>
+            <button class="tool-btn" data-tool="arrow" title="箭头">
+              <i class="fas fa-long-arrow-alt-right"></i>
+              <span>箭头</span>
+            </button>
+            <button class="tool-btn" data-tool="circle" title="圈选区域">
+              <i class="far fa-circle"></i>
+              <span>圆形</span>
+            </button>
+            <button class="tool-btn" data-tool="text" title="文字标注">
+              <i class="fas fa-font"></i>
+              <span>文字</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-users-cog"></i>
+            <span>队员部署</span>
+          </h4>
+          <div class="team-section">
+            <div class="team-label ct-team">
+              <i class="fas fa-shield-alt"></i>
+              <span>CT 方</span>
+            </div>
+            <div class="player-grid">
+              <button class="player-btn ct" data-type="ct1">1</button>
+              <button class="player-btn ct" data-type="ct2">2</button>
+              <button class="player-btn ct" data-type="ct3">3</button>
+              <button class="player-btn ct" data-type="ct4">4</button>
+              <button class="player-btn ct" data-type="ct5">5</button>
+            </div>
+          </div>
+          
+          <div class="team-section">
+            <div class="team-label t-team">
+              <i class="fas fa-bomb"></i>
+              <span>T 方</span>
+            </div>
+            <div class="player-grid">
+              <button class="player-btn t" data-type="t1">1</button>
+              <button class="player-btn t" data-type="t2">2</button>
+              <button class="player-btn t" data-type="t3">3</button>
+              <button class="player-btn t" data-type="t4">4</button>
+              <button class="player-btn t" data-type="t5">5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-explosion"></i>
+            <span>道具部署</span>
+          </h4>
+          <div class="utility-faction-selector">
+            <button class="faction-btn active" data-faction="ct" title="CT 阵营道具">
+              <i class="fas fa-shield-alt"></i>
+              <span>CT</span>
+            </button>
+            <button class="faction-btn" data-faction="t" title="T 阵营道具">
+              <i class="fas fa-user-ninja"></i>
+              <span>T</span>
+            </button>
+          </div>
+          <div class="utility-grid">
+            <button class="utility-btn" data-type="smoke" title="烟雾弹 - 影响范围约 300 单位">
+              <div class="utility-icon smoke-icon">💨</div>
+              <span>烟雾</span>
+              <small class="utility-range">300u</small>
+            </button>
+            <button class="utility-btn" data-type="flash" title="闪光弹 - 影响范围约 250 单位，视角盲区">
+              <div class="utility-icon flash-icon">⚡</div>
+              <span>闪光</span>
+              <small class="utility-range">250u</small>
+            </button>
+            <button class="utility-btn" data-type="molotov" title="燃烧弹/燃烧瓶 - 影响范围约 150 单位，持续伤害">
+              <div class="utility-icon molotov-icon">🔥</div>
+              <span>燃烧</span>
+              <small class="utility-range">150u</small>
+            </button>
+            <button class="utility-btn" data-type="he" title="高爆手雷 - 影响范围约 200 单位，爆炸伤害">
+              <div class="utility-icon he-icon">💣</div>
+              <span>手雷</span>
+              <small class="utility-range">200u</small>
+            </button>
+            <button class="utility-btn" data-type="decoy" title="诱饵弹 - 影响范围约 100 单位，模拟枪声">
+              <div class="utility-icon decoy-icon">📢</div>
+              <span>诱饵</span>
+              <small class="utility-range">100u</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-volume-up"></i>
+            <span>声音范围</span>
+          </h4>
+          <div class="utility-faction-selector">
+            <button class="faction-btn active" data-sound-faction="ct" title="CT 阵营声音">
+              <i class="fas fa-shield-alt"></i>
+              <span>CT</span>
+            </button>
+            <button class="faction-btn" data-sound-faction="t" title="T 阵营声音">
+              <i class="fas fa-user-ninja"></i>
+              <span>T</span>
+            </button>
+          </div>
+          <div class="utility-grid sound-grid">
+            <button class="utility-btn sound-btn" data-type="footstep" title="脚步声 - 听觉范围约 200 单位">
+              <div class="utility-icon footstep-icon">👣</div>
+              <span>脚步</span>
+              <small class="utility-range">200u</small>
+            </button>
+            <button class="utility-btn sound-btn" data-type="reload" title="换弹声 - 听觉范围约 140 单位">
+              <div class="utility-icon reload-icon">🔄</div>
+              <span>换弹</span>
+              <small class="utility-range">140u</small>
+            </button>
+            <button class="utility-btn sound-btn" data-type="scope" title="开镜声 - 听觉范围约 90 单位">
+              <div class="utility-icon scope-icon">🎯</div>
+              <span>开镜</span>
+              <small class="utility-range">90u</small>
+            </button>
+            <button class="utility-btn sound-btn" data-type="shooting" title="开枪声 - 听觉范围约 300 单位（取决于武器）">
+              <div class="utility-icon shooting-icon">💥</div>
+              <span>开枪</span>
+              <small class="utility-range">300u</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-palette"></i>
+            <span>颜色选择</span>
+          </h4>
+          <div class="color-palette">
+            <button class="color-swatch active" data-color="#3b82f6" style="background: linear-gradient(135deg, #3b82f6, #2563eb);" title="蓝色"></button>
+            <button class="color-swatch" data-color="#ef4444" style="background: linear-gradient(135deg, #ef4444, #dc2626);" title="红色"></button>
+            <button class="color-swatch" data-color="#10b981" style="background: linear-gradient(135deg, #10b981, #059669);" title="绿色"></button>
+            <button class="color-swatch" data-color="#f59e0b" style="background: linear-gradient(135deg, #f59e0b, #d97706);" title="黄色"></button>
+            <button class="color-swatch" data-color="#8b5cf6" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed);" title="紫色"></button>
+            <button class="color-swatch" data-color="#ffffff" style="background: linear-gradient(135deg, #ffffff, #e5e7eb);" title="白色"></button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-sliders-h"></i>
+            <span>操作面板</span>
+          </h4>
+          <div class="action-grid">
+            <button class="action-btn" id="undoBtn" title="撤销 (Ctrl+Z)">
+              <i class="fas fa-undo"></i>
+              <span>撤销</span>
+            </button>
+            <button class="action-btn" id="redoBtn" title="重做 (Ctrl+Y)">
+              <i class="fas fa-redo"></i>
+              <span>重做</span>
+            </button>
+            <button class="action-btn danger" id="clearBtn" title="清空画板">
+              <i class="fas fa-trash-alt"></i>
+              <span>清空</span>
+            </button>
+            <button class="action-btn success" id="exportBtn" title="导出图片">
+              <i class="fas fa-download"></i>
+              <span>导出</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h4 class="section-title">
+            <i class="fas fa-save"></i>
+            <span>战术管理</span>
+          </h4>
+          <div class="tactic-panel">
+            <input type="text" class="tactic-input" id="tacticName" placeholder="输入战术名称...">
+            <div class="tactic-actions-row">
+              <button class="tactic-btn save" id="saveTacticBtn">
+                <i class="fas fa-save"></i>
+                <span>保存</span>
+              </button>
+              <button class="tactic-btn load" id="loadTacticBtn">
+                <i class="fas fa-folder-open"></i>
+                <span>加载</span>
+              </button>
+            </div>
+            <div class="tactic-list-container" id="tacticList"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-section training-panel" id="trainingPanel" style="display: none;">
+          <h4 class="section-title">
+            <i class="fas fa-bullseye"></i>
+            <span>定位训练设置</span>
+          </h4>
+          
+          <div class="training-mode-selector">
+            <button class="mode-tab active" data-training-mode="warmup" id="warmupModeBtn">
+              <i class="fas fa-fire"></i>
+              <span>热身训练</span>
+            </button>
+            <button class="mode-tab" data-training-mode="timed" id="timedModeBtn">
+              <i class="fas fa-clock"></i>
+              <span>计时训练</span>
+            </button>
+          </div>
+          
+          <div class="training-controls">
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>目标数量</span>
+                <span class="setting-value" id="dotCountValue">5</span>
+              </label>
+              <input type="range" class="range-input" id="dotCountSlider" min="1" max="15" value="5">
+            </div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>目标大小</span>
+                <span class="setting-value" id="dotSizeValue">15px</span>
+              </label>
+              <input type="range" class="range-input" id="dotSizeSlider" min="5" max="30" value="15">
+            </div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>目标颜色</span>
+              </label>
+              <input type="color" class="color-input" id="dotColorPicker" value="#ef4444">
+            </div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>鼠标灵敏度</span>
+                <span class="setting-value" id="sensitivityValue">1.00x</span>
+              </label>
+              <input type="range" class="range-input" id="sensitivitySlider" min="1" max="200" value="100">
+            </div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>移动速度</span>
+                <span class="setting-value" id="moveSpeedValue">100</span>
+              </label>
+              <input type="range" class="range-input" id="moveSpeedSlider" min="0" max="2000" value="100" step="50">
+            </div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span>移动方向</span>
+              </label>
+              <select class="custom-select" id="moveDirectionSelect">
+                <option value="horizontal">水平移动</option>
+                <option value="vertical">垂直移动</option>
+                <option value="diagonal">斜向移动</option>
+              </select>
+            </div>
+            
+            <div class="setting-group toggle-group">
+              <label class="toggle-label">
+                <input type="checkbox" id="crosshairEnabled">
+                <span class="toggle-switch"></span>
+                <span>启用准星</span>
+              </label>
+            </div>
+            
+            <div class="crosshair-settings" id="crosshairControls" style="display: none;">
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span>准星长度</span>
+                  <span class="setting-value" id="crosshairLengthValue">20</span>
+                </label>
+                <input type="range" class="range-input" id="crosshairLengthSlider" min="5" max="50" value="20">
+              </div>
+              
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span>准星宽度</span>
+                  <span class="setting-value" id="crosshairWidthValue">2</span>
+                </label>
+                <input type="range" class="range-input" id="crosshairWidthSlider" min="1" max="10" value="2">
+              </div>
+              
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span>准星间隙</span>
+                  <span class="setting-value" id="crosshairGapValue">5</span>
+                </label>
+                <input type="range" class="range-input" id="crosshairGapSlider" min="0" max="20" value="5">
+              </div>
+              
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span>准星颜色</span>
+                </label>
+                <input type="color" class="color-input" id="crosshairColorPicker" value="#ffffff">
+              </div>
+            </div>
+            
+            <div class="training-stats">
+              <div class="stat-card" id="warmupStats">
+                <i class="fas fa-crosshairs"></i>
+                <div class="stat-info">
+                  <span class="stat-number" id="hitCount">0</span>
+                  <span class="stat-text">命中数</span>
+                </div>
+              </div>
+              <div class="stat-card" id="warmupTimeStats">
+                <i class="fas fa-stopwatch"></i>
+                <div class="stat-info">
+                  <span class="stat-number" id="timeElapsed">0s</span>
+                  <span class="stat-text">用时</span>
+                </div>
+              </div>
+              
+              <div class="stat-card timed-stats" id="timedCountStats" style="display: none;">
+                <i class="fas fa-bullseye"></i>
+                <div class="stat-info">
+                  <span class="stat-number" id="timedHitCount">0</span>
+                  <span class="stat-text">击杀数</span>
+                </div>
+              </div>
+              <div class="stat-card timed-stats" id="timerStats" style="display: none;">
+                <i class="fas fa-hourglass-half"></i>
+                <div class="stat-info">
+                  <span class="stat-number" id="countdownTimer">60s</span>
+                  <span class="stat-text">剩余时间</span>
+                </div>
+              </div>
+              <div class="stat-card timed-stats" id="kpmStats" style="display: none;">
+                <i class="fas fa-tachometer-alt"></i>
+                <div class="stat-info">
+                  <span class="stat-number" id="kpmValue">0</span>
+                  <span class="stat-text">KPM</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="training-buttons">
+              <button class="start-training-btn" id="startTrainingBtn">
+                <i class="fas fa-play"></i>
+                <span>开始训练</span>
+              </button>
+              <button class="stop-training-btn" id="stopTrainingBtn" style="display: none;">
+                <i class="fas fa-stop"></i>
+                <span>停止训练</span>
+              </button>
+              <button class="view-records-btn" id="viewRecordsBtn" style="display: none;" title="查看个人纪录">
+                <i class="fas fa-trophy"></i>
+                <span>排行榜</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="canvas-area">
+        <div class="canvas-wrapper">
+          <canvas id="boardCanvas"></canvas>
+        </div>
+        
+        <div class="canvas-toolbar">
+          <div class="zoom-controls">
+            <button class="zoom-btn" id="zoomInBtn" title="放大 (+)">
+              <i class="fas fa-search-plus"></i>
+            </button>
+            <span class="zoom-level" id="zoomLevel">100%</span>
+            <button class="zoom-btn" id="zoomOutBtn" title="缩小 (-)">
+              <i class="fas fa-search-minus"></i>
+            </button>
+          </div>
+          <button class="center-map-btn" id="centerBtn" title="居中显示">
+            <i class="fas fa-compress-arrows-alt"></i>
+          </button>
+        </div>
+      </main>
+
+      <aside class="chat-sidebar">
+        <div class="chat-header">
+          <div class="chat-title">
+            <i class="fas fa-comments"></i>
+            <span>实时聊天</span>
+          </div>
+          <span class="online-count" id="participantCount">
+            <i class="fas fa-user"></i>
+            0 人在线
+          </span>
+        </div>
+        
+        <div class="chat-messages" id="chatMessages"></div>
+        
+        <div class="chat-footer">
+          <div class="chat-input-wrapper">
+            <input type="text" class="chat-input" id="chatInput" placeholder="输入消息...">
+            <button class="send-btn" id="sendChatBtn">
+              <i class="fas fa-paper-plane"></i>
+            </button>
+          </div>
+        </div>
+        
+        <div class="participants-panel">
+          <h4 class="participants-title">
+            <i class="fas fa-users"></i>
+            <span>在线成员</span>
+          </h4>
+          <div class="participants-list" id="participantsList"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="recordsModal" style="display: none;">
+    <div class="modal-content records-modal">
+      <div class="modal-header">
+        <h2><i class="fas fa-trophy"></i> 个人纪录排行榜</h2>
+        <button class="modal-close" id="closeRecordsModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="records-summary">
+          <div class="best-record">
+            <i class="fas fa-crown"></i>
+            <span>最高KPM: <strong id="bestKPM">0</strong></span>
+          </div>
+          <div class="total-sessions">
+            <i class="fas fa-chart-line"></i>
+            <span>训练场次: <strong id="totalSessions">0</strong></span>
+          </div>
+          <div class="average-kpm">
+            <i class="fas fa-calculator"></i>
+            <span>平均KPM: <strong id="avgKPM">0.0</strong></span>
+          </div>
+        </div>
+        
+        <h3 class="records-title">历史记录 (最近20场)</h3>
+        <div class="records-list" id="recordsList">
+          <div class="no-records">暂无记录，开始训练吧！</div>
+        </div>
+        
+        <div class="records-actions">
+          <button class="clear-records-btn" id="clearRecordsBtn">
+            <i class="fas fa-trash-alt"></i>
+            清除所有记录
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
